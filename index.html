@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f111a" />
+  <title>Сердечки для зайки ❤️</title>
+
+  <!-- Telegram Mini App API -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+  <!-- Рукописный шрифт -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ==================== БАЗА ==================== */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f111a;
+      overscroll-behavior: none;
+    }
+
+    body {
+      font-family: 'Caveat', cursive;
+      color: #fff;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Канвас на весь экран */
+    #game {
+      position: fixed;
+      inset: 0;
+      display: block;
+      touch-action: none;
+    }
+
+    /* ==================== СЧЁТ И ПОДСКАЗКА ==================== */
+    .hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      padding-top: calc(env(safe-area-inset-top, 0px) + 14px);
+      pointer-events: none;
+    }
+
+    .score {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: clamp(46px, 13vw, 64px);
+      font-weight: 700;
+      line-height: 0.9;
+      letter-spacing: 1px;
+      text-shadow: 0 0 24px rgba(255, 80, 120, 0.55), 0 4px 18px rgba(0, 0, 0, 0.5);
+    }
+
+    .score__heart {
+      font-size: 0.58em;
+      filter: drop-shadow(0 0 14px rgba(255, 60, 95, 0.9));
+    }
+
+    /* Тонкая полоска прогресса до финала */
+    .progress {
+      width: min(52vw, 210px);
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.09);
+      overflow: hidden;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+    }
+
+    .progress__fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #ff9ab9, #ff3d68);
+      box-shadow: 0 0 14px rgba(255, 61, 104, 0.85);
+      transition: width 0.3s ease;
+    }
+
+    .hint {
+      font-size: clamp(17px, 4.4vw, 21px);
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.5);
+      letter-spacing: 0.4px;
+      opacity: 1;
+      transition: opacity 0.4s ease;
+    }
+
+    .hint.is-hidden {
+      opacity: 0;
+    }
+
+    /* Кнопка музыки */
+    .sound-btn {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 12px);
+      right: 14px;
+      z-index: 8;
+      width: 46px;
+      height: 46px;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.07);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      font-size: 21px;
+      line-height: 1;
+      color: #fff;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.15s ease, opacity 0.2s ease, filter 0.2s ease;
+    }
+
+    .sound-btn:active {
+      transform: scale(0.92);
+    }
+
+    .sound-btn.is-off {
+      opacity: 0.55;
+      filter: grayscale(0.7);
+    }
+
+    .sound-btn:focus-visible {
+      outline: 2px solid #9fdcff;
+      outline-offset: 3px;
+    }
+
+    /* Всплеск счёта при поимке */
+    .score.is-pop {
+      animation: scorePop 0.3s ease;
+    }
+
+    @keyframes scorePop {
+      0% {
+        transform: scale(1);
+      }
+      45% {
+        transform: scale(1.16);
+      }
+      100% {
+        transform: scale(1);
+      }
+    }
+
+    /* ==================== ОВЕРЛЕЙ ==================== */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: max(20px, env(safe-area-inset-top, 0px)) 22px max(20px, env(safe-area-inset-bottom, 0px));
+      background: rgba(7, 9, 15, 0.6);
+      -webkit-backdrop-filter: blur(14px) saturate(120%);
+      backdrop-filter: blur(14px) saturate(120%);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.35s ease, visibility 0s linear 0.35s;
+    }
+
+    .overlay.is-open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transition: opacity 0.35s ease, visibility 0s linear 0s;
+    }
+
+    /* Пульсирующее свечение за карточкой */
+    .overlay__glow {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: min(88vw, 520px);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      transform: translate(-50%, -50%) scale(0.85);
+      background: radial-gradient(circle,
+        rgba(255, 76, 125, 0.34) 0%,
+        rgba(255, 76, 125, 0.11) 45%,
+        rgba(255, 76, 125, 0) 68%);
+      filter: blur(14px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.5s ease, transform 0.6s ease;
+    }
+
+    .overlay.is-open .overlay__glow {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+      animation: glowPulse 3.4s ease-in-out 0.5s infinite;
+    }
+
+    /* Романтический «дождь» из сердечек на фоне окна */
+    .overlay__confetti {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .confetti {
+      position: absolute;
+      bottom: -10vh;
+      line-height: 1;
+      opacity: 0;
+      will-change: transform, opacity;
+      filter: drop-shadow(0 4px 10px rgba(255, 70, 110, 0.35));
+      animation-name: confettiRise;
+      animation-timing-function: cubic-bezier(0.15, 0.6, 0.35, 1);
+      animation-fill-mode: forwards;
+    }
+
+    /* Стеклянная карточка с пружинистым появлением */
+    .card {
+      position: relative;
+      z-index: 1; /* карточка всегда выше свечения и конфетти */
+      width: min(100%, 372px);
+      max-height: calc(100dvh - 40px);
+      overflow-y: auto;
+      padding: 26px 24px 22px;
+      text-align: center;
+      border-radius: 30px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: linear-gradient(165deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.045));
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      -webkit-backdrop-filter: blur(22px);
+      backdrop-filter: blur(22px);
+      opacity: 0;
+      transform: translateY(30px) rotate(-2deg) scale(0.82);
+      transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease;
+      touch-action: pan-y;
+    }
+
+    .overlay.is-open .card {
+      opacity: 1;
+      transform: translateY(0) rotate(0deg) scale(1);
+    }
+
+    /* Финальная карточка чуть теплее */
+    .overlay--final .card {
+      border-color: rgba(255, 140, 175, 0.35);
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), 0 0 70px rgba(255, 80, 130, 0.2),
+        inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+
+    .overlay--final .card__text {
+      font-size: clamp(19px, 5.6vw, 25px);
+      line-height: 1.26;
+      margin-bottom: 18px;
+    }
+
+    .card__emoji {
+      font-size: 46px;
+      line-height: 1;
+      margin-bottom: 8px;
+      filter: drop-shadow(0 6px 18px rgba(255, 80, 120, 0.45));
+    }
+
+    .overlay.is-open .card__emoji {
+      animation: emojiPop 0.65s cubic-bezier(0.34, 1.56, 0.64, 1),
+        floaty 3s ease-in-out 0.65s infinite;
+    }
+
+    .card__text {
+      margin: 4px 0 22px;
+      font-size: clamp(25px, 7.2vw, 34px);
+      font-weight: 600;
+      line-height: 1.22;
+      color: #fff;
+      text-wrap: balance;
+      overflow-wrap: break-word;
+    }
+
+    /* Текст и кнопка «догоняют» карточку лёгким каскадом */
+    .overlay.is-open .card__text {
+      animation: riseIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+    }
+
+    .overlay.is-open .btn {
+      animation: riseIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
+    }
+
+    /* Кнопка в стиле Telegram */
+    .btn {
+      -webkit-appearance: none;
+      appearance: none;
+      display: block;
+      width: 100%;
+      padding: 15px 20px;
+      border: 0;
+      border-radius: 18px;
+      cursor: pointer;
+      font-family: 'Caveat', cursive;
+      font-size: 27px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: 0.2px;
+      color: #fff;
+      background: linear-gradient(180deg, #3cb8f2, #2196d6);
+      box-shadow: 0 10px 26px rgba(33, 150, 214, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+      filter: brightness(0.95);
+      box-shadow: 0 6px 18px rgba(33, 150, 214, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    }
+
+    .btn:focus-visible {
+      outline: 2px solid #9fdcff;
+      outline-offset: 3px;
+    }
+
+    @keyframes floaty {
+      0%,
+      100% {
+        transform: translateY(0) rotate(-2deg);
+      }
+      50% {
+        transform: translateY(-6px) rotate(2deg);
+      }
+    }
+
+    @keyframes emojiPop {
+      0% {
+        opacity: 0;
+        transform: scale(0.3) rotate(-18deg);
+      }
+      60% {
+        opacity: 1;
+        transform: scale(1.15) rotate(4deg);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) rotate(-2deg);
+      }
+    }
+
+    @keyframes glowPulse {
+      0%,
+      100% {
+        opacity: 0.85;
+        transform: translate(-50%, -50%) scale(1);
+      }
+      50% {
+        opacity: 0.55;
+        transform: translate(-50%, -50%) scale(1.1);
+      }
+    }
+
+    @keyframes riseIn {
+      0% {
+        opacity: 0;
+        translate: 0 14px;
+      }
+      100% {
+        opacity: 1;
+        translate: 0 0;
+      }
+    }
+
+    @keyframes confettiRise {
+      0% {
+        opacity: 0;
+        transform: translate3d(0, 0, 0) rotate(0deg) scale(0.5);
+      }
+      10% {
+        opacity: 0.95;
+      }
+      75% {
+        opacity: 0.9;
+      }
+      100% {
+        opacity: 0;
+        transform: translate3d(var(--drift, 0px), -112vh, 0) rotate(var(--spin, 180deg)) scale(1.15);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .card__emoji,
+      .overlay.is-open .card__emoji,
+      .overlay.is-open .overlay__glow,
+      .overlay.is-open .card__text,
+      .overlay.is-open .btn,
+      .score.is-pop {
+        animation: none;
+      }
+      .overlay__confetti {
+        display: none;
+      }
+      .card,
+      .overlay,
+      .btn,
+      .progress__fill,
+      .hint {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Игровое поле -->
+  <canvas id="game" aria-label="Игра: веди котика и лови сердечки"></canvas>
+
+  <!-- Счёт сверху -->
+  <div class="hud">
+    <div class="score">
+      <span id="scoreValue">0</span>
+      <span class="score__heart">❤️</span>
+    </div>
+    <div class="progress"><div class="progress__fill" id="progressFill"></div></div>
+    <div class="hint" id="hint">веди котика за пальцем</div>
+  </div>
+
+  <!-- Музыка и звуки -->
+  <button class="sound-btn" id="soundBtn" type="button" aria-label="Выключить музыку и звуки" title="Музыка и звуки">
+    <span id="soundIcon">🎵</span>
+  </button>
+
+  <!-- Универсальный оверлей: сюрприз и финал -->
+  <div class="overlay" id="overlay" aria-hidden="true">
+    <div class="overlay__glow" aria-hidden="true"></div>
+    <div class="overlay__confetti" id="overlayConfetti" aria-hidden="true"></div>
+    <div class="card" role="dialog" aria-modal="true" aria-live="polite">
+      <div class="card__emoji" id="cardEmoji">💌</div>
+      <p class="card__text" id="cardText"></p>
+      <button class="btn" id="cardBtn" type="button">Продолжить</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ==================== TELEGRAM WEBAPP ==================== */
+      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+
+      if (tg) {
+        // Сообщаем Telegram, что мини-приложение готово, и раскрываем его на весь экран
+        tg.ready();
+        tg.expand();
+        try { tg.setHeaderColor('#0f111a'); } catch (e) {}
+        try { tg.setBackgroundColor('#0f111a'); } catch (e) {}
+        try {
+          if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
+        } catch (e) {}
+      }
+
+      // Тактильная отдача (если поддерживается)
+      function haptic(kind) {
+        if (!tg || !tg.HapticFeedback) return;
+        try {
+          if (kind === 'success') tg.HapticFeedback.notificationOccurred('success');
+          else tg.HapticFeedback.impactOccurred('light');
+        } catch (e) {}
+      }
+
+      /* ==================== ДАННЫЕ ==================== */
+      const FINAL_SCORE = 60; // финальный рубеж
+      const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif';
+      const HAND_FONT = '"Caveat", "Comic Sans MS", cursive';
+
+      // Сюрпризы: ключ — количество очков
+      const SURPRISES = {
+        10: { emoji: '🌙', text: 'Зайка, я буду твоим любимым сном 💤❤️' },
+        20: { emoji: '🛡️', text: 'Если тебя кто-то обидит, я встану за тебя, даже если ты будешь не права 🛡️💪' },
+        30: { emoji: '👶', text: 'Я хочу, чтобы в будущем ты родила мне мою копию, а можно и две 👶👶✨' },
+        40: { emoji: '🎁', text: 'Буду давать тебе всё то, что тебе не дали прошлые 🎁💖' },
+        50: { emoji: '👑', text: 'Ты всегда будешь на первом месте 🥇👑' },
+      };
+
+      /* ==================== DOM ==================== */
+      const canvas = document.getElementById('game');
+      const ctx = canvas.getContext('2d');
+      const scoreEl = document.getElementById('scoreValue');
+      const progressEl = document.getElementById('progressFill');
+      const hintEl = document.getElementById('hint');
+      const overlay = document.getElementById('overlay');
+      const overlayConfetti = document.getElementById('overlayConfetti');
+      const cardEmojiEl = document.getElementById('cardEmoji');
+      const cardTextEl = document.getElementById('cardText');
+      const cardBtn = document.getElementById('cardBtn');
+      const soundBtn = document.getElementById('soundBtn');
+      const soundIcon = document.getElementById('soundIcon');
+
+      /* ==================== СОСТОЯНИЕ ==================== */
+      let W = 0;
+      let H = 0;
+      let dpr = 1;
+      let time = 0;
+      let lastFrame = performance.now();
+      let state = 'playing'; // playing — играем, paused — сюрприз, final — финал
+      let score = 0;
+      let nextSurprise = 10;
+      let overlayTimer = null;
+      let overlayMode = 'surprise';
+      let flash = 0;
+
+      const cat = { x: 0, y: 0, targetX: 0, size: 72, vx: 0 };
+      let hearts = [];
+      let particles = [];
+      let rings = [];
+      let floaters = [];
+      let stars = [];
+
+      /* ==================== ХЕЛПЕРЫ ==================== */
+      const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+      const rand = (min, max) => min + Math.random() * (max - min);
+
+      // Нижний отступ с учётом безопасной зоны Telegram
+      function bottomSafeInset() {
+        let inset = 0;
+        try {
+          if (tg && tg.safeAreaInset && typeof tg.safeAreaInset.bottom === 'number') {
+            inset = Math.max(inset, tg.safeAreaInset.bottom);
+          }
+          if (tg && tg.contentSafeAreaInset && typeof tg.contentSafeAreaInset.bottom === 'number') {
+            inset = Math.max(inset, tg.contentSafeAreaInset.bottom);
+          }
+        } catch (e) {}
+        return Math.max(20, inset + 14);
+      }
+
+      /* ==================== МУЗЫКА И ЗВУКИ ==================== */
+      const MUSIC_SRC = 'music/e0185b653cbe99b.mp3';
+      const MUSIC_VOLUME = 0.42;
+      const SOUND_KEY = 'heartGameSound';
+
+      let soundOn = true;
+      try {
+        if (localStorage.getItem(SOUND_KEY) === '0') soundOn = false;
+      } catch (e) {}
+
+      // Фоновая музыка (зациклена)
+      const music = new Audio(MUSIC_SRC);
+      music.loop = true;
+      music.preload = 'auto';
+      music.volume = 0;
+
+      let audioCtx = null;
+      let musicStarted = false;
+      let musicFadeTimer = null;
+
+      function saveSoundPref() {
+        try { localStorage.setItem(SOUND_KEY, soundOn ? '1' : '0'); } catch (e) {}
+      }
+
+      function updateSoundBtn() {
+        soundIcon.textContent = soundOn ? '🎵' : '🔇';
+        soundBtn.classList.toggle('is-off', !soundOn);
+        const label = soundOn ? 'Выключить музыку и звуки' : 'Включить музыку и звуки';
+        soundBtn.setAttribute('aria-label', label);
+        soundBtn.title = label;
+      }
+
+      function targetMusicVolume() {
+        if (!soundOn) return 0;
+        // На паузе и в финале музыка звучит тише
+        return MUSIC_VOLUME * (state === 'playing' ? 1 : 0.35);
+      }
+
+      // Плавное изменение громкости без щелчков
+      function fadeMusicTo(target, ms, pauseAtEnd) {
+        if (musicFadeTimer) {
+          clearInterval(musicFadeTimer);
+          musicFadeTimer = null;
+        }
+        // Если уводим громкость в ноль — после плавного затухания ставим трек на паузу
+        if (target <= 0) pauseAtEnd = true;
+        const start = music.volume;
+        const duration = Math.max(30, ms || 0);
+        const t0 = performance.now();
+        musicFadeTimer = setInterval(() => {
+          const k = Math.min(1, (performance.now() - t0) / duration);
+          music.volume = clamp(start + (target - start) * k, 0, 1);
+          if (k >= 1) {
+            clearInterval(musicFadeTimer);
+            musicFadeTimer = null;
+            if (pauseAtEnd) music.pause();
+          }
+        }, 30);
+      }
+
+      function tryStartMusic() {
+        if (!soundOn) return;
+        if (!music.paused) {
+          // Уже играет — просто плавно выравниваем громкость
+          fadeMusicTo(targetMusicVolume(), 600);
+          return;
+        }
+        const attempt = music.play();
+        if (attempt && typeof attempt.then === 'function') {
+          attempt
+            .then(() => {
+              musicStarted = true;
+              fadeMusicTo(targetMusicVolume(), 1400);
+            })
+            .catch(() => {});
+        } else {
+          musicStarted = true;
+          fadeMusicTo(targetMusicVolume(), 1400);
+        }
+      }
+
+      function syncMusicVolume(ms) {
+        if (!soundOn) {
+          fadeMusicTo(0, ms || 400, true);
+          return;
+        }
+        if (music.paused) {
+          if (musicStarted) tryStartMusic();
+          return;
+        }
+        fadeMusicTo(targetMusicVolume(), ms || 700);
+      }
+
+      // AudioContext создаётся лениво — после первого касания
+      function unlockAudio() {
+        try {
+          if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) audioCtx = new AC();
+          }
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+        } catch (e) {}
+        tryStartMusic();
+      }
+
+      // Базовый тон для эффектов
+      function tone(freq, dur, type, vol, delay, endFreq) {
+        if (!soundOn || !audioCtx) return;
+        try {
+          const t0 = audioCtx.currentTime + (delay || 0);
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type || 'sine';
+          osc.frequency.setValueAtTime(Math.max(20, freq), t0);
+          if (endFreq) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + dur);
+          }
+          gain.gain.setValueAtTime(0.0001, t0);
+          gain.gain.exponentialRampToValueAtTime(Math.max(0.001, vol), t0 + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(t0);
+          osc.stop(t0 + dur + 0.05);
+        } catch (e) {}
+      }
+
+      // Поимка сердечка: нежная восходящая нотка
+      function sfxCatch() {
+        if (!soundOn || !audioCtx) return;
+        const notes = [587.33, 659.25, 783.99, 880, 1046.5];
+        const note = notes[(score - 1 + notes.length) % notes.length];
+        tone(note * 0.94, 0.16, 'sine', 0.07, 0, note);
+        tone(note * 2, 0.09, 'triangle', 0.022, 0.01);
+        tone(note * 1.5, 0.12, 'sine', 0.016, 0.02);
+      }
+
+      // Сюрприз: маленькое волшебное арпеджио
+      function sfxSurprise() {
+        if (!soundOn) return;
+        const melody = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+        melody.forEach((freq, i) => tone(freq, 0.7, 'sine', 0.055, i * 0.09));
+        tone(261.63, 1.4, 'triangle', 0.028, 0);
+        tone(392, 1.2, 'sine', 0.02, 0.15);
+      }
+
+      // Финал: тёплый аккорд
+      function sfxFinal() {
+        if (!soundOn) return;
+        const melody = [392, 523.25, 659.25, 783.99, 1046.5, 1318.5];
+        melody.forEach((freq, i) => tone(freq, 0.9, 'sine', 0.06, i * 0.13));
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq) => tone(freq, 2.6, 'triangle', 0.03, 1.0));
+        tone(196, 2.8, 'sine', 0.03, 1.0);
+      }
+
+      function sfxClick() {
+        if (!soundOn || !audioCtx) return;
+        tone(640, 0.07, 'triangle', 0.03, 0, 840);
+      }
+
+      /* ==================== КОНФЕТТИ В ОКНЕ ==================== */
+      const CONFETTI = ['💖', '💕', '✨', '💗', '🌸', '💘', '⭐'];
+
+      function clearOverlayConfetti() {
+        overlayConfetti.replaceChildren();
+      }
+
+      function spawnOverlayConfetti(reallyBig) {
+        clearOverlayConfetti();
+        const count = reallyBig ? 36 : Math.max(18, Math.min(30, Math.round((W || 380) / 14)));
+        for (let i = 0; i < count; i++) {
+          const el = document.createElement('span');
+          el.className = 'confetti';
+          el.textContent = CONFETTI[Math.floor(Math.random() * CONFETTI.length)];
+          el.style.left = rand(2, 98) + '%';
+          el.style.fontSize = rand(16, 34) + 'px';
+          el.style.animationDuration = rand(2.8, 5.4) + 's';
+          el.style.animationDelay = rand(0, 1.1) + 's';
+          el.style.setProperty('--drift', rand(-90, 90).toFixed(0) + 'px');
+          el.style.setProperty('--spin', rand(-240, 240).toFixed(0) + 'deg');
+          el.addEventListener('animationend', () => el.remove(), { once: true });
+          overlayConfetti.appendChild(el);
+        }
+      }
+
+      soundBtn.addEventListener('click', () => {
+        if (soundOn) {
+          sfxClick();
+          soundOn = false;
+          saveSoundPref();
+          updateSoundBtn();
+          fadeMusicTo(0, 350, true);
+        } else {
+          soundOn = true;
+          saveSoundPref();
+          updateSoundBtn();
+          unlockAudio();
+          sfxClick();
+          tryStartMusic();
+        }
+      });
+
+      /* ==================== РАЗМЕРЫ / RESIZE ==================== */
+      function resize() {
+        const vv = window.visualViewport;
+        W = Math.max(1, Math.floor(vv ? vv.width : window.innerWidth));
+        H = Math.max(1, Math.floor(vv ? vv.height : window.innerHeight));
+        dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+        // Физический размер канваса и масштаб под Retina
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        canvas.style.width = W + 'px';
+        canvas.style.height = H + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // Котик масштабируется под ширину экрана
+        cat.size = clamp(W * 0.19, 58, 82);
+        const half = cat.size * 0.45;
+        if (!cat.x) cat.x = W / 2;
+        if (!cat.targetX) cat.targetX = W / 2;
+        cat.x = clamp(cat.x, half, W - half);
+        cat.targetX = clamp(cat.targetX, half, W - half);
+        cat.y = H - bottomSafeInset() - cat.size * 0.58;
+
+        buildStars();
+      }
+
+      /* ==================== ЗВЁЗДЫ НА ФОНЕ ==================== */
+      function buildStars() {
+        const count = clamp(Math.round((W * H) / 17000), 18, 64);
+        stars = [];
+        for (let i = 0; i < count; i++) {
+          stars.push({
+            x: Math.random() * W,
+            y: Math.random() * H * 0.9,
+            r: rand(0.5, 1.8),
+            alpha: rand(0.15, 0.55),
+            phase: rand(0, Math.PI * 2),
+            speed: rand(0.5, 1.6),
+          });
+        }
+      }
+
+      /* ==================== СЕРДЕЧКИ ==================== */
+      // Количество сердечек на экране растёт вместе со счётом
+      function heartCount() {
+        return clamp(3 + Math.floor(score / 25), 3, 5);
+      }
+
+      function makeHeart(spread) {
+        // Размер ограничиваем, чтобы на планшетах и десктопе сердечки не были огромными
+        const minSize = clamp(W * 0.115, 40, 48);
+        const maxSize = clamp(W * 0.15, 54, 66);
+        const size = rand(minSize, Math.max(minSize + 2, maxSize));
+        const margin = size * 0.65 + 12;
+        return {
+          x: rand(margin, Math.max(margin + 1, W - margin)),
+          // spread — стартовое положение, иначе появляемся над экраном
+          y: spread ? rand(-H * 0.12, H * 0.5) : -rand(50, 170),
+          speed: rand(76, 126),
+          size,
+          rot: rand(-0.3, 0.3),
+          spin: rand(-0.35, 0.35),
+          sway: rand(0.7, 1.5),
+          swayAmp: rand(6, 14),
+          phase: rand(0, Math.PI * 2),
+        };
+      }
+
+      function fillHearts() {
+        const n = heartCount();
+        while (hearts.length < n) hearts.push(makeHeart(true));
+        while (hearts.length > n) hearts.pop();
+      }
+
+      function ensureHearts() {
+        while (hearts.length < heartCount()) hearts.push(makeHeart(false));
+      }
+
+      /* ==================== ИНТЕРФЕЙС ==================== */
+      function updateHud() {
+        scoreEl.textContent = String(score);
+        progressEl.style.width = Math.min(100, (score / FINAL_SCORE) * 100) + '%';
+        hintEl.classList.toggle('is-hidden', score > 0);
+      }
+
+      /* ==================== ОВЕРЛЕЙ ==================== */
+      function setCard(emoji, text, buttonText, isFinal) {
+        cardEmojiEl.textContent = emoji;
+        cardTextEl.textContent = text;
+        cardBtn.textContent = buttonText;
+        overlay.classList.toggle('overlay--final', !!isFinal);
+      }
+
+      function openOverlay(mode, data) {
+        overlayMode = mode;
+        if (mode === 'final') {
+          setCard(
+            '💖',
+            'Ты поймала все 60 сердечек, моя любимая Зайка! Но самое главное сердце — мое — уже давно и навсегда принадлежит тебе. Спасибо за эти два месяца, за то, что ты рядом, за твое тепло и за то, что разожгла во мне огонь. Я тебя очень сильно люблю. С нашей маленькой, но такой важной датой ❤️',
+            'Играть заново',
+            true
+          );
+        } else {
+          setCard(data.emoji, data.text, 'Продолжить', false);
+        }
+        overlay.classList.add('is-open');
+        overlay.setAttribute('aria-hidden', 'false');
+        spawnOverlayConfetti(mode === 'final');
+        if (mode === 'final') sfxFinal();
+        else sfxSurprise();
+        syncMusicVolume(900); // на паузе музыка становится тише
+        haptic('success');
+      }
+
+      // Небольшая пауза перед окном, чтобы был виден эффект поимки
+      function scheduleOverlay(mode, delay, data) {
+        clearTimeout(overlayTimer);
+        overlayMode = mode;
+        overlayTimer = setTimeout(() => {
+          overlayTimer = null;
+          openOverlay(mode, data);
+        }, delay);
+      }
+
+      function resumeGame() {
+        overlay.classList.remove('is-open');
+        overlay.setAttribute('aria-hidden', 'true');
+        clearOverlayConfetti();
+        overlayMode = 'surprise';
+        state = 'playing';
+        lastFrame = performance.now();
+        syncMusicVolume(700);
+        sfxClick();
+        haptic('light');
+      }
+
+      function restartGame() {
+        clearTimeout(overlayTimer);
+        overlayTimer = null;
+        overlay.classList.remove('is-open');
+        overlay.setAttribute('aria-hidden', 'true');
+        clearOverlayConfetti();
+
+        score = 0;
+        nextSurprise = 10;
+        overlayMode = 'surprise';
+        hearts = [];
+        particles = [];
+        rings = [];
+        floaters = [];
+        flash = 0;
+        cat.vx = 0;
+        cat.x = W / 2;
+        cat.targetX = W / 2;
+
+        updateHud();
+        fillHearts();
+        state = 'playing';
+        lastFrame = performance.now();
+        haptic('light');
+      }
+
+      cardBtn.addEventListener('click', () => {
+        if (overlayMode === 'final') restartGame();
+        else resumeGame();
+      });
+
+
+      /* ==================== ЭФФЕКТЫ ПОИМКИ ==================== */
+      function burst(x, y) {
+        for (let i = 0; i < 16; i++) {
+          const angle = rand(0, Math.PI * 2);
+          const sp = rand(50, 240);
+          particles.push({
+            x: x,
+            y: y,
+            vx: Math.cos(angle) * sp,
+            vy: Math.sin(angle) * sp - 50,
+            age: 0,
+            ttl: rand(0.4, 0.9),
+            size: rand(1.5, 4.5),
+            color: Math.random() < 0.55 ? '255, 93, 143' : '255, 210, 225',
+          });
+        }
+        rings.push({ x: x, y: y, age: 0, ttl: 0.5 });
+        floaters.push({ x: x, y: y - 14, age: 0, ttl: 0.9 });
+        flash = Math.min(1, flash + 0.6);
+      }
+
+      function updateEffects(dt) {
+        flash = Math.max(0, flash - dt * 2.2);
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.age += dt;
+          if (p.age >= p.ttl) {
+            particles.splice(i, 1);
+            continue;
+          }
+          p.vy += 300 * dt;
+          p.vx *= Math.max(0, 1 - 2.2 * dt);
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+        }
+
+        for (let i = rings.length - 1; i >= 0; i--) {
+          rings[i].age += dt;
+          if (rings[i].age >= rings[i].ttl) rings.splice(i, 1);
+        }
+
+        for (let i = floaters.length - 1; i >= 0; i--) {
+          const f = floaters[i];
+          f.age += dt;
+          f.y -= 54 * dt;
+          if (f.age >= f.ttl) floaters.splice(i, 1);
+        }
+
+        // Если игра на паузе, наклон котика плавно выравнивается
+        if (state !== 'playing') {
+          cat.vx *= Math.max(0, 1 - 8 * dt);
+        }
+      }
+
+      /* ==================== ПОИМКА ==================== */
+      function catchHeart(index, hx, hy) {
+        hearts.splice(index, 1);
+        score += 1;
+        updateHud();
+        burst(hx, hy);
+        sfxCatch();
+        scoreEl.classList.remove('is-pop');
+        void scoreEl.offsetWidth; // перезапуск анимации
+        scoreEl.classList.add('is-pop');
+        haptic('light');
+
+        if (score >= FINAL_SCORE) {
+          state = 'final';
+          scheduleOverlay('final', 550);
+          return;
+        }
+
+        ensureHearts();
+
+        // Каждые 10 очков — сюрприз
+        if (score >= nextSurprise) {
+          const data = SURPRISES[nextSurprise] || SURPRISES[10];
+          nextSurprise += 10;
+          state = 'paused';
+          scheduleOverlay('surprise', 420, data);
+        }
+      }
+
+      /* ==================== ОБНОВЛЕНИЕ ==================== */
+      function update(dt) {
+        // Котик плавно следует за пальцем/мышью
+        const prevX = cat.x;
+        const smooth = 1 - Math.exp(-14 * dt);
+        cat.x += (cat.targetX - cat.x) * smooth;
+        cat.vx = dt > 0 ? (cat.x - prevX) / dt : 0;
+
+        // Скорость падения растёт с очками
+        const speedMul = 1 + score * 0.035;
+
+        for (let i = hearts.length - 1; i >= 0; i--) {
+          const h = hearts[i];
+          h.y += h.speed * speedMul * dt;
+          h.rot += h.spin * dt;
+
+          // Сердечко улетело вниз — возвращаем его наверх
+          if (h.y > H + h.size) {
+            Object.assign(h, makeHeart(false));
+            continue;
+          }
+
+          // Проверка касания котика и сердечка
+          const hx = h.x + Math.sin(time * h.sway + h.phase) * h.swayAmp;
+          const hy = h.y;
+          const hr = h.size * 0.31;
+          const catCX = cat.x;
+          const catCY = cat.y + cat.size * 0.05;
+
+          if (
+            Math.abs(hx - catCX) < cat.size * 0.34 + hr &&
+            Math.abs(hy - catCY) < cat.size * 0.28 + hr
+          ) {
+            catchHeart(i, hx, hy);
+            break; // не больше одного сердечка за кадр
+          }
+        }
+      }
+
+      /* ==================== ОТРИСОВКА ==================== */
+      function drawBackground() {
+        ctx.fillStyle = '#0f111a';
+        ctx.fillRect(0, 0, W, H);
+
+        // Тёплое «дышащее» свечение снизу
+        const breathe = 0.1 + Math.sin(time * 0.7) * 0.02;
+        const bottomGlow = ctx.createRadialGradient(
+          W * 0.5, H * 1.05, 0,
+          W * 0.5, H * 1.05, Math.max(W, H) * 0.8
+        );
+        bottomGlow.addColorStop(0, 'rgba(255, 72, 116, ' + breathe + ')');
+        bottomGlow.addColorStop(0.55, 'rgba(140, 50, 120, 0.045)');
+        bottomGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = bottomGlow;
+        ctx.fillRect(0, 0, W, H);
+
+        // Холодный блик в верхнем углу
+        const topGlow = ctx.createRadialGradient(
+          W * 0.18, H * 0.08, 0,
+          W * 0.18, H * 0.08, Math.max(W, H) * 0.55
+        );
+        topGlow.addColorStop(0, 'rgba(84, 104, 255, 0.075)');
+        topGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = topGlow;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      function drawStars() {
+        ctx.fillStyle = '#dfe6ff';
+        for (const s of stars) {
+          const twinkle = 0.55 + 0.45 * Math.sin(time * s.speed + s.phase);
+          ctx.globalAlpha = s.alpha * twinkle;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // Сердечко с мягким свечением
+      function drawHeart(h) {
+        const x = h.x + Math.sin(time * h.sway + h.phase) * h.swayAmp;
+        const bob = Math.sin(time * h.sway * 1.3 + h.phase) * 2;
+        const scale = 1 + Math.sin(time * 2.2 + h.phase) * 0.035;
+
+        ctx.save();
+        ctx.translate(x, h.y + bob);
+        ctx.rotate(h.rot + Math.sin(time * h.sway + h.phase) * 0.07);
+        ctx.scale(scale, scale);
+
+        // Ореол вокруг сердечка
+        const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, h.size * 0.8);
+        glow.addColorStop(0, 'rgba(255, 62, 105, 0.38)');
+        glow.addColorStop(0.55, 'rgba(255, 40, 90, 0.14)');
+        glow.addColorStop(1, 'rgba(255, 40, 90, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, h.size * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Само сердечко
+        ctx.shadowColor = 'rgba(255, 42, 82, 0.95)';
+        ctx.shadowBlur = h.size * 0.55;
+        ctx.font = h.size + 'px ' + EMOJI_FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('❤️', 0, h.size * 0.04);
+        ctx.restore();
+      }
+
+      // Котик
+      function drawCat() {
+        const s = cat.size;
+        const bob = Math.sin(time * 2.4) * 2.5;
+        const tilt = clamp(cat.vx * 0.00055, -0.2, 0.2);
+
+        // Свет под котиком
+        const glow = ctx.createRadialGradient(
+          cat.x, cat.y + s * 0.25, 0,
+          cat.x, cat.y + s * 0.25, s * 1.6
+        );
+        glow.addColorStop(0, 'rgba(255, 140, 160, 0.18)');
+        glow.addColorStop(1, 'rgba(255, 140, 160, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.ellipse(cat.x, cat.y + s * 0.3, s * 1.6, s * 0.75, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(cat.x, cat.y + bob);
+        ctx.rotate(tilt);
+        ctx.shadowColor = 'rgba(255, 190, 120, 0.45)';
+        ctx.shadowBlur = s * 0.35;
+        ctx.font = s + 'px ' + EMOJI_FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🐱', 0, 0);
+        ctx.restore();
+      }
+
+      // Искры, круги и «+1»
+      function drawEffects() {
+        // Расходящиеся круги от поимки
+        for (const r of rings) {
+          const t = r.age / r.ttl;
+          ctx.globalAlpha = (1 - t) * 0.7;
+          ctx.strokeStyle = 'rgba(255, 120, 160, 1)';
+          ctx.lineWidth = 2 * (1 - t) + 0.5;
+          ctx.beginPath();
+          ctx.arc(r.x, r.y, 10 + t * 46, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+
+        // Искры
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (const p of particles) {
+          const t = 1 - p.age / p.ttl;
+          ctx.fillStyle = 'rgba(' + p.color + ',' + t + ')';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * t), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Всплывающее «+1»
+        for (const f of floaters) {
+          const t = f.age / f.ttl;
+          const alpha = t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85;
+          ctx.save();
+          ctx.globalAlpha = clamp(alpha, 0, 1);
+          ctx.fillStyle = '#ffd7e2';
+          ctx.shadowColor = 'rgba(255, 70, 110, 0.9)';
+          ctx.shadowBlur = 16;
+          ctx.font = '700 30px ' + HAND_FONT;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('+1', f.x, f.y);
+          ctx.restore();
+        }
+      }
+
+      function draw() {
+        drawBackground();
+        drawStars();
+        for (const h of hearts) drawHeart(h);
+        drawCat();
+        drawEffects();
+
+        // Розовая вспышка при поимке
+        if (flash > 0.001) {
+          ctx.fillStyle = 'rgba(255, 92, 132, ' + flash * 0.075 + ')';
+          ctx.fillRect(0, 0, W, H);
+        }
+      }
+
+      /* ==================== ИГРОВОЙ ЦИКЛ ==================== */
+      function loop(now) {
+        let dt = (now - lastFrame) / 1000;
+        if (!isFinite(dt) || dt < 0) dt = 0;
+        dt = Math.min(dt, 0.05); // защита от больших скачков
+        lastFrame = now;
+        time += dt;
+
+        if (state === 'playing') update(dt);
+        updateEffects(dt);
+        draw();
+
+        requestAnimationFrame(loop);
+      }
+
+      /* ==================== УПРАВЛЕНИЕ ==================== */
+      function pointCat(clientX) {
+        if (state !== 'playing') return;
+        const rect = canvas.getBoundingClientRect();
+        const half = cat.size * 0.45;
+        cat.targetX = clamp(clientX - rect.left, half, Math.max(half, W - half));
+      }
+
+      // Первое касание разблокирует звук в браузере/Telegram
+      function unlockOnFirstGesture() {
+        unlockAudio();
+        window.removeEventListener('pointerdown', unlockOnFirstGesture);
+        window.removeEventListener('touchstart', unlockOnFirstGesture);
+        window.removeEventListener('keydown', unlockOnFirstGesture);
+      }
+      window.addEventListener('pointerdown', unlockOnFirstGesture, { passive: true });
+      window.addEventListener('touchstart', unlockOnFirstGesture, { passive: true });
+      window.addEventListener('keydown', unlockOnFirstGesture);
+
+      window.addEventListener('pointerdown', (e) => pointCat(e.clientX), { passive: true });
+      window.addEventListener('pointermove', (e) => pointCat(e.clientX), { passive: true });
+      window.addEventListener('touchstart', (e) => {
+        if (e.touches[0]) pointCat(e.touches[0].clientX);
+      }, { passive: true });
+      window.addEventListener('touchmove', (e) => {
+        if (e.touches[0]) pointCat(e.touches[0].clientX);
+      }, { passive: true });
+
+      /* ==================== РЕСАЙЗ И СТАРТ ==================== */
+      window.addEventListener('resize', resize);
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', resize);
+      }
+      if (tg && typeof tg.onEvent === 'function') {
+        try { tg.onEvent('viewportChanged', resize); } catch (e) {}
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          fadeMusicTo(0, 250, true);
+          lastFrame = performance.now();
+        } else {
+          lastFrame = performance.now();
+          if (soundOn && musicStarted) tryStartMusic();
+        }
+      });
+
+      updateSoundBtn();
+      resize();
+      updateHud();
+      fillHearts();
+      lastFrame = performance.now();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
